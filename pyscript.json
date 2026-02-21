@@ -1,0 +1,20 @@
+{
+  "files": {	  
+	  "./xn/transforms/approx.py": "./xn/transforms/approx.py",
+	  "./xn/transforms/bwts.py": "./xn/transforms/bwts.py",
+	  "./xn/transforms/deltalib.py": "./xn/transforms/deltalib.py",
+	  "./xn/transforms/near_entropic.py": "./xn/transforms/near_entropic.py",	  
+	  "./xn/transforms/nearer_entropic.py": "./xn/transforms/nearer_entropic.py",	  
+	  "./xn/transforms/old_entropic.py": "./xn/transforms/old_entropic.py",	  
+	  "./xn/transforms/skewed_entropic.py": "./xn/transforms/skewed_entropic.py",
+	  "./xn/lib/baselib.py": "./xn/lib/baselib.py",
+	  "./xn/lib/combinations.py": "./xn/lib/combinations.py",
+	  "./xn/lib/int_partitions.py": "./xn/lib/int_partitions.py",
+	  "./xn/lib/mtf.py": "./xn/lib/mtf.py",
+	  "./xn/lib/multiset.py": "./xn/lib/multiset.py",
+	  "./xn/lib/myrvold.py": "./xn/lib/myrvold.py",
+	  "./xn/lib/stirling.py": "./xn/lib/stirling.py",
+	  "./xn/seq.py": "./xn/seq.py"
+  },
+  "packages":["arithmetic_compressor", "scipy"]
+}

@@ -1,0 +1,139 @@
+<!doctype html>
+<html>
+    <head>
+		<!-- ABOUT: This uses Desmos + dat.gui + python (pyscript) together! -->
+        <!-- Recommended meta tags -->
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1.0">
+		<title>Entropyzer</title>
+		<script src="./lib/dat.gui.min.js"></script>  		
+		
+		<!-- Styles -->
+		<style>
+			html, body {
+			  width: 100%;
+			  height: 100%;
+			  margin: 0;
+			  padding: 0;
+			  overflow: hidden;
+			}
+
+			#desmos {
+			  display:inline-block;
+			  width: 60%;
+			  height: 65%;
+			}
+			#desmos2 {
+			  display:inline-block;
+			  border: 2px solid gray;
+			  width: 39%;
+			  height: 65%;
+			}
+			
+
+			.litegraph .toolbar {
+				position: relative;
+			}
+			#btnRender {
+				position: absolute;
+				top: 5px;
+				padding: 10px;
+			}
+			#resetNodes { 
+				position: absolute;
+				top: 5px;
+				right: 0; 
+			}
+			
+			#loading { outline: none; border: none; background: transparent }
+			.uiLabel {
+				position: absolute;
+				color: #C0C0C0;
+				top:-40px;
+				font-size: large;
+				font-family: arial;
+				background-color: white;
+			}
+		</style>
+		<script src="./lib/desmos.js"></script>
+        <!-- This script tag bootstraps PyScript -->
+		<link rel="stylesheet" href="https://pyscript.net/releases/2026.1.1/core.css" />
+		<script type="module" src="https://pyscript.net/releases/2026.1.1/core.js"></script>
+		
+        
+        <!-- PyScript loading--> 
+        <script type="module">
+            const loading = document.getElementById('loading');
+            addEventListener('py:ready', () => loading.close());
+            loading.showModal();	
+        </script>
+        <link rel="stylesheet" type="text/css" href="lib/litegraph.css">
+		<script type="text/javascript" src="lib/litegraph.js"></script>
+        <script type="module" src="./nodeEditor.js"></script>
+    </head>
+
+    <body>
+        <dialog id="loading">
+            <h1>Loading...</h1>
+        </dialog>
+		
+		<div id="desmos2"></div>
+		<div id="desmos"></div>
+		<div class="litegraph">
+		  <div class="toolbar">		    
+		      <button id="btnRender" py-click="calculate">Render</button>
+		      <button id="resetNodes" onclick="window.graph.clear()">Reset</button>			
+			  <label class="uiLabel" style="left:10px;">[Cost]</label>
+			  <label id="uiModeLabel" class="uiLabel" style="left:40%">[Frequency]</label>
+		  </div>
+		  <canvas id="lgCanvas" width="1200" height="300" style="border: 1px solid"></canvas>
+		</div>		
+		<script src="./render.js" type="module"></script>
+		<script src="./lib/url-lib.js"></script>
+				
+		
+		<script>	
+	
+			window.btnRender = document.getElementById('btnRender');
+			//btnRender.onclick = function() { console.log('here'); }
+			addEventListener('keydown', (e) => {
+				if (e.key == 'Enter' || e.key == ' ') window.btnRender.click();
+			});
+			
+			//Url
+			urlLibInit(function(e) {
+				var hash = window.location.hash.replace('#', '');
+				try {
+					var editorData = JSON.parse(atob(hash));
+					window.graph.clear();					
+					window.graph.configure(editorData);
+					//window.viewModeController.setValue(serializedNodeEditor);  
+				}
+				catch (err) {
+					alert(err);
+				}
+			});
+			
+			if (performance.navigation.type == 0) { //First time on this page
+				var hash = window.location.hash.replace('#', '');
+				if (hash.length > 1) {
+					var editorData = JSON.parse(atob(hash));					
+					if (window.graph) {
+						window.graph.clear();						
+						window.graph.configure(editorData);
+					}
+					else window.tmpGraphData = editorData; //If nodeEditor hasn't loaded yet
+				}
+				else setHash(''); //Clear state
+			}
+			else setHash('');  //Refresh - clear state
+			
+		</script>
+
+		 <py-script src="main.py"  config="pyscript.json"></py-script>
+				
+		<!-- Menu (needs to be last for style) -->        
+		<script src="./menu.js" type="module"></script>					
+		<link rel="stylesheet" href="./lib/dat-gui-light.css"/>
+    </body>
+</html>
