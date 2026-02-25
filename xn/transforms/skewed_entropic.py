@@ -1,42 +1,118 @@
 from functools import lru_cache
-from math import ceil, log2
+from math import ceil, log2, comb
 from ..lib.baselib import I
 from ..seq import CHAR_CODES, CHAR_INDEXES
 
 
-@lru_cache(maxsize=None)
-def count_with_sum(length, target_sum, alphabet_size):
-	"""Counts number of sequences of given length that sum to target_sum."""
-	if target_sum < 0:
+@lru_cache(maxsize=10000)
+def count_with_sum_math(length, target_sum, alphabet_size):
+	"""Calculates exact number of sequences for a specific sum."""
+	if target_sum < 0 or target_sum > length * (alphabet_size - 1):
 		return 0
 	if length == 0:
 		return 1 if target_sum == 0 else 0
-	
+		
 	count = 0
-	# Current char value can be from 0 to alphabet_size-1
-	limit = min(alphabet_size - 1, target_sum)
-	for val in range(limit + 1):
-		count += count_with_sum(length - 1, target_sum - val, alphabet_size)
+	max_k = min(length, target_sum // alphabet_size)
+	for k in range(max_k + 1):
+		sign = 1 if k % 2 == 0 else -1
+		comb1 = comb(length, k)
+		comb2 = comb(target_sum - k * alphabet_size + length - 1, length - 1)
+		count += sign * comb1 * comb2
 	return count
 
-def get_combinatorial_rank(sequence, alphabet_str):
+def cumulative_count_math(length, max_sum, alphabet_size):
+	"""
+	Directly calculates the total number of sequences with sum <= max_sum.
+	This skips the need to loop and sum up individual counts.
+	"""
+	if max_sum < 0:
+		return 0
+	if max_sum >= length * (alphabet_size - 1):
+		return alphabet_size ** length	# All possible sequences
+		
+	count = 0
+	max_k = min(length, max_sum // alphabet_size)
+	for k in range(max_k + 1):
+		sign = 1 if k % 2 == 0 else -1
+		comb1 = comb(length, k)
+		# Note the slight mathematical shift here compared to exact count
+		comb2 = comb(max_sum - k * alphabet_size + length, length) 
+		count += sign * comb1 * comb2
+	return count
+
+def unrank_combinatorial_sequence(rank, N, maxSym):#alphabet_str="ABC"):
+	"""
+	Highly optimized unranking function suitable for very large sequences.
+	"""
+	A = maxSym #len(alphabet_str)
+	
+	# --- Step 1: Binary search to find the target_sum ---
+	# The lowest possible sum is 0, highest is N * (A - 1)
+	low = 0
+	high = N * (A - 1)
+	target_sum = 0
+	
+	while low <= high:
+		mid = (low + high) // 2
+		# How many sequences have a sum <= mid?
+		if cumulative_count_math(N, mid, A) > rank:
+			target_sum = mid
+			high = mid - 1
+		else:
+			low = mid + 1
+			
+	# Remove the sequences strictly smaller than our target_sum bucket
+	if target_sum > 0:
+		rank -= cumulative_count_math(N, target_sum - 1, A)
+		
+	# --- Step 2: Determine the characters one by one ---
+	sequence = []
+	current_remaining_sum = target_sum
+	
+	for i in range(N):
+		remaining_len = N - 1 - i
+		
+		# Try characters from 'A' upwards
+		for val in range(A):
+			needed_sum_for_rest = current_remaining_sum - val
+			
+			# Fast check if it's mathematically impossible
+			if needed_sum_for_rest < 0 or needed_sum_for_rest > remaining_len * (A - 1):
+				ways = 0
+			else:
+				ways = count_with_sum_math(remaining_len, needed_sum_for_rest, A)
+			
+			if rank < ways:
+				#sequence.append(alphabet_str[val])
+				sequence.append(val)
+				current_remaining_sum -= val
+				break
+			else:
+				rank -= ways
+				
+	#return "".join(sequence)
+	return sequence
+
+	
+def get_combinatorial_rank(sequence, maxSym):
 	"""
 	Calculates the rank of a combinatorial sequence.
 	Rule: Ordered by Sum of Indices (Primary) -> Lexicographical (Secondary).
 	"""
 	n = len(sequence)
-	a = len(alphabet_str)
-	char_to_val = {c: i for i, c in enumerate(alphabet_str)}
+	a = maxSym#len(alphabet_str)
+	#char_to_val = {c: i for i, c in enumerate(alphabet_str)}
 	
 	# Calculate target sum of the input sequence
-	seq_values = [char_to_val[c] for c in sequence]
+	seq_values = sequence#[char_to_val[c] for c in sequence]
 	total_sum = sum(seq_values)
 	
 	rank = 0
 	
 	# 1. Add count of all sequences with a strictly smaller Sum
 	for s in range(total_sum):
-		rank += count_with_sum(n, s, a)
+		rank += count_with_sum_math(n, s, a)
 		
 	# 2. Add count of sequences with the SAME Sum but lexicographically smaller
 	current_prefix_sum = 0
@@ -49,67 +125,14 @@ def get_combinatorial_rank(sequence, alphabet_str):
 			remaining_length = n - 1 - i
 			
 			if remaining_sum >= 0:
-				rank += count_with_sum(remaining_length, remaining_sum, a)
+				rank += count_with_sum_math(remaining_length, remaining_sum, a)
 		
 		current_prefix_sum += current_val
 		
 	return rank
 
 
-def unrank_combinatorial_sequence(rank, N, alphabet_str):
-    """
-    Converts a rank back into its combinatorial sequence.
-    
-    Parameters:
-    rank (int): The rank to look up (0-indexed)
-    N (int): The length of the sequence
-    alphabet_str (str): The string of allowed symbols (e.g. "ABC")
-    """
-    A = len(alphabet_str)
-    
-    # --- Step 1: Determine the target sum of the sequence ---
-    target_sum = 0
-    while True:
-        # How many sequences of length N exist with this specific sum?
-        count_for_sum = count_with_sum(N, target_sum, A)
-        
-        if rank < count_for_sum:
-            # The sequence we are looking for has this target_sum
-            break
-        
-        # Not in this sum bucket; move to the next
-        rank -= count_for_sum
-        target_sum += 1
-        
-    # --- Step 2: Determine the characters one by one ---
-    sequence = []
-    current_remaining_sum = target_sum
-    
-    for i in range(N):
-        # Try setting the current position to 'A' (val=0), then 'B' (val=1), etc.
-        for val in range(A):
-            remaining_len = N - 1 - i
-            needed_sum_for_rest = current_remaining_sum - val
-            
-            # Check if it's possible to complete the sequence with this choice
-            # The remaining characters can sum to at most (remaining_len * max_val)
-            max_possible_sum = remaining_len * (A - 1)
-            
-            if needed_sum_for_rest < 0 or needed_sum_for_rest > max_possible_sum:
-                ways = 0
-            else:
-                ways = count_with_sum(remaining_len, needed_sum_for_rest, A)
-            
-            if rank < ways:
-                # We found the correct character for this position
-                sequence.append(alphabet_str[val])
-                current_remaining_sum -= val
-                break
-            else:
-                # The character is not this one; skip all sequences starting with it
-                rank -= ways
-                
-    return "".join(sequence)
+
 
 
 def str_to_vals(s):
@@ -119,17 +142,18 @@ def str_to_vals(s):
 	return vals	
 	
 
-def unrank(seqRank, maxSym, seqLen): 
-	alpha = CHAR_CODES[:maxSym]
-	strSeq = unrank_combinatorial_sequence(seqRank, seqLen, alpha)
-	valSeq = str_to_vals(strSeq)
-
-	return valSeq
+def unrank(seqRank, maxSym, seqLen):
+	return unrank_combinatorial_sequence(seqRank, seqLen, maxSym)	
+	#alpha = CHAR_CODES[:maxSym]
+	#strSeq = unrank_combinatorial_sequence(seqRank, seqLen, alpha)
+	#valSeq = str_to_vals(strSeq)
+	#
+	#return valSeq
 	
 def rank(seq, maxSym):
-	alpha = CHAR_CODES[:maxSym]
-	alphaSeq = []
-	for s in seq:
-		alphaSeq.append(CHAR_CODES[s])
-	rank = get_combinatorial_rank(alphaSeq, alpha)
+	#alpha = CHAR_CODES[:maxSym]
+	#alphaSeq = []
+	#for s in seq:
+	#	alphaSeq.append(CHAR_CODES[s])
+	rank = get_combinatorial_rank(seq, maxSym)
 	return rank

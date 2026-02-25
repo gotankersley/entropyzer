@@ -1,6 +1,6 @@
 from math import factorial, log2, ceil
 from xn.lib.baselib import *
-#from lib.deltalib import *
+from xn.transforms.deltalib import *
 
 INVALID = -1
 class Alpha:
@@ -158,33 +158,34 @@ def multi_perm_to_rank(perm, alpha): #Returns multiset rank
 	return rank
 
 		
-#def multi_encode(seq):	
-#	
-#	#Multiset Permutation 
-#	perm, alpha = seq_to_multi_perm(seq)	
-#	permRank = multi_perm_to_rank(perm, alpha)			
-#	vals = alpha.vals
-#	valDeltas = deltaEncode(vals)
-#	
-#	valArith, freq = arithEncode(valDeltas)
-#	valCost = len(valArith)
-#	
-#	#valCost = 1 if (valCost <= 1) else valCost
-#	permCost = 1 if (permRank <= 1) else ceil(log2(permRank)) 
-#	return (valArith, freq, permRank, valCost, permCost)
-#	
-#	
-#def multi_decode(valArith, freq, permRank, elementSize, bitSize):
-#	#Uncompress values
-#	valDeltas = arithDecode(valArith, freq, elementSize)
-#	
-#	#Unrank the values
-#	vals = deltaDecode(valDeltas)
-#		
-#	#Unrank the permutation		
-#	perm, alpha = multi_rank_to_perm(permRank, vals)
-#			
-#	#Apply the permutation to the values to get a sequence back	
-#	seq = multi_perm_to_seq(perm, alpha)			
-#	return seq
+def multi_encode(seq):	
+	
+	#Multiset Permutation 
+	perm, alpha = seq_to_multi_perm(seq)	
+	permRank = multi_perm_to_rank(perm, alpha)			
+	vals = alpha.vals
+	valDeltas = deltaEncode(vals)
+	
+	#valArith, freq = arithEncode(valDeltas)
+	#valCost = len(valArith)
+	
+	#valCost = 1 if (valCost <= 1) else valCost
+	#permCost = 1 if (permRank <= 1) else ceil(log2(permRank)) 
+	#return (valArith, freq, permRank, valCost, permCost)
+	return valDeltas, permRank
+	
+	
+def multi_decode(valDeltas, permRank, elementSize):
+	#Uncompress values
+	#valDeltas = arithDecode(valArith, freq, elementSize)
+	
+	#Unrank the values
+	vals = deltaDecode(valDeltas)
+		
+	#Unrank the permutation		
+	perm, alpha = multi_rank_to_perm(permRank, vals)
+			
+	#Apply the permutation to the values to get a sequence back	
+	seq = multi_perm_to_seq(perm, alpha)			
+	return seq
 

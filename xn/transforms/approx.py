@@ -1,18 +1,27 @@
-from math import log2
+from math import log2, ceil
 from random import randint, seed
 from ..seq import Seq, CHAR_CODES
 from ..lib.baselib import I, crystalBall
+from ..transforms.rle_esc_entropic import rle_esc_encode
+from ..transforms.rle_rep_entropic import rle_rep_encode
 from arithmetic_compressor import AECompressor
-from arithmetic_compressor.models import PPMModel, StaticModel
+from arithmetic_compressor.models import PPMModel, StaticModel, SimpleAdaptiveModel
 
 INFINITY = 1000000
 SCORE_ENT = 'Entropy'
-SCORE_CB = 'CrystalBall'
+SCORE_CB = 'Crystal Ball'
 SCORE_PPM = 'PPM'
-SCORE_EXP = 'ExpCurve'
+SCORE_EXP = 'Exp Curve'
+SCORE_RLE_ESC = 'RLE Esc'
+SCORE_RLE_REP = 'RLE Rep'
 SCORE_SUM = 'Sum'
 
-
+def getRandSeq(id, seqLen, maxSym):
+	seed(id)
+	seq = []
+	for i in range(seqLen):
+		seq.append(randint(0, maxSym-1))	
+	return seq
 
 def approx(seq, trans, maxSym, scoreFn, indexOffset=0):
 	seqLen = len(seq)
@@ -22,7 +31,7 @@ def approx(seq, trans, maxSym, scoreFn, indexOffset=0):
 	
 	bestSeq = []
 	bestCost = INFINITY
-	for a in range(0, maxSym):
+	for a in range(0, maxSym):	
 		symSum = 0
 		newSeq = []				
 		for i in range(seqLen):	
@@ -31,7 +40,7 @@ def approx(seq, trans, maxSym, scoreFn, indexOffset=0):
 			symSum += fn
 			newSeq.append(fn)
 		newSeq.append(a)
-		symSum += a
+		symSum += a			
 
 		if scoreFn == SCORE_ENT:
 			cost = I(newSeq)	
@@ -44,11 +53,19 @@ def approx(seq, trans, maxSym, scoreFn, indexOffset=0):
 			cost = crystalBall(newSeq)
 		elif scoreFn == SCORE_EXP:
 			model = StaticModel(freq)
+			#model = SimpleAdaptiveModel(freq)
 			coder = AECompressor(model)
 			data = ''.join(CHAR_CODES[x] for x in newSeq)	
 			cost = len(coder.compress(data)	)
+		elif scoreFn == SCORE_RLE_ESC:
+			rle = rle_esc_encode(newSeq, maxSym)			
+			cost = len(rle)*ceil(log2(maxSym))			
+		elif scoreFn == SCORE_RLE_REP:
+			rle = rle_rep_encode(newSeq, maxSym)			
+			cost = len(rle)*ceil(log2(maxSym))			
 		elif scoreFn == SCORE_SUM:
-			cost = symSum			
+			cost = symSum				
+		
 		else:
 			cost = I(newSeq)
 			
@@ -58,13 +75,6 @@ def approx(seq, trans, maxSym, scoreFn, indexOffset=0):
 	
 	return bestSeq
 
-
-def getRandSeq(id, seqLen, maxSym):
-	seed(id)
-	seq = []
-	for i in range(seqLen):
-		seq.append(randint(0, maxSym-1))	
-	return seq
 
 
 def encode(seq, scoreFn, divisions=0):

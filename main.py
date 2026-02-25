@@ -7,15 +7,18 @@ from arithmetic_compressor import AECompressor #https://pypi.org/project/arithme
 from arithmetic_compressor.models import PPMModel, BinaryPPM, StaticModel, SimpleAdaptiveModel
 from xn.seq import Seq, CHAR_CODES
 from xn.lib.baselib import b2n, crystalBall
+import xn.lib.mtf as mtf
+import xn.lib.multiset as multiset
 import xn.transforms.approx as approx
 import xn.transforms.bwts as bwts
 import xn.transforms.deltalib as deltaLib
-import xn.lib.mtf as mtf
 import xn.transforms.near_entropic as nearEnt
 import xn.transforms.nearer_entropic as nearerEnt
 import xn.transforms.old_entropic as oldEnt
+import xn.transforms.rle_esc_entropic as rleEscEnt
+import xn.transforms.rle_rep_entropic as rleRepEnt
 import xn.transforms.skewed_entropic as skewedEnt
-
+import xn.transforms.swaplib as swaplib
 
 	
 def getCost(seq, model):	
@@ -50,8 +53,9 @@ def getEncoderCost(seqIn, encoderNode):
 	#Static
 	elif encoderType == 'encoder/static':	
 		try: #See if variable is a float
-			freqCurve = float(encoderProps.freq)			
-			freq = seqIn.getPresetFreqs(seqIn.maxSym, freqCurve)
+			freqCurve = float(encoderProps.freq)
+			maxSym = encoderProps.maxSym if encoderProps.maxSym > 0 else seqIn.maxSym
+			freq = seqIn.getPresetFreqs(maxSym, freqCurve)			
 		except ValueError: #List string
 			freqStr = encoderProps.replace('[', '')
 			freqStr = freq.replace(']', '')
@@ -64,9 +68,18 @@ def getEncoderCost(seqIn, encoderNode):
 			model = SimpleAdaptiveModel(freq)
 		else: 
 			model = StaticModel(freq)
-		
 		cost = getCost(seqIn.seq, model)
-
+		
+	#RLE
+	elif encoderType == 'encoder/rle':
+		maxSym = seqIn.maxSym if encoderProps.maxSym == 0 else encoderProps.maxSym
+		if encoderProps.variant == 'Esc':
+			rle = rleEscEnt.rle_esc_encode(seqIn, maxSym)
+		elif encoderProps.variant == 'Rep':
+			rle = rleRepEnt.rle_rep_encode(seqIn, maxSym)
+			
+		cost = len(rle)*ceil(log2(maxSym))
+		
 	else:
 		raise Exception('Invalid Encoder type: ' + encoderType)			
 		
@@ -121,7 +134,7 @@ def getTransformedSeq(curSeq, curName, transNode):
 	transProps = transNode.properties
 	transName = curName
 	transType = transNode.type
-	
+	transCost = 0
 	if transType == 'transform/approx':		
 		transName += 'Approx+'
 		transSeq = Seq()
@@ -159,10 +172,19 @@ def getTransformedSeq(curSeq, curName, transNode):
 			seq2 = mtf.mtf_to_seq(transSeq.seq)
 			assert seq2 == curSeq.seq
 			
+	elif transType == 'transform/swap':
+		transName += 'Swap+'
+		transSeq = Seq()		
+		winSize = transProps.winSize
+		totalSwaps = transProps.totalSwaps
+		transSeq.seq = swaplib.encode(curSeq, totalSwaps, winSize)
+		transSeq.maxSym = curSeq.maxSym
+		
+			
 	elif transType == 'transform/entropic':
 		entType = transProps.entType
 		transName += entType + 'Ent+'
-		curRank = b2n(curSeq.maxSym, curSeq.seq)
+		curRank = b2n(curSeq.maxSym, curSeq.seq)		
 		transSeq = Seq()
 		argK = transProps.k
 		transLen = len(curSeq)+argK
@@ -184,6 +206,18 @@ def getTransformedSeq(curSeq, curName, transNode):
 				rank2 = oldEnt.entropic_rank(transSeq.seq, curSeq.maxSym)
 				assert curRank == rank2
 		
+		elif entType == 'RLE Esc':
+			transSeq.seq = rleEscEnt.unrank_rle_esc(curRank, curSeq.maxSym, transLen)			
+			if menu.verifyTransform:
+				rank2 = rleEscEnt.rank_rle_esc(transSeq.seq, curSeq.maxSym, transLen)
+				assert curRank == rank2
+				
+		elif entType == 'RLE Rep':
+			transSeq.seq = rleRepEnt.unrank_rle_rep(curRank, curSeq.maxSym, transLen)			
+			if menu.verifyTransform:
+				rank2 = rleRepEnt.rank_rle_rep(transSeq.seq, curSeq.maxSym, transLen)
+				assert curRank == rank2
+				
 		elif entType == 'Skewed':
 			transSeq.seq = skewedEnt.unrank(curRank, curSeq.maxSym, transLen)
 			if menu.verifyTransform:
@@ -196,7 +230,7 @@ def getTransformedSeq(curSeq, curName, transNode):
 		raise Exception('Invalid Transform Node type: ' + v)	
 		
 	if menu.printSeq: print('trans', transSeq)		
-	return transSeq, transName
+	return transSeq, transName, transCost
 	
 	
 def processNodesRecur(seqIn, nameIn, node, graphLinks, graphNodeById, transformsOut):	 #Recursive	
@@ -221,7 +255,7 @@ def processNodesRecur(seqIn, nameIn, node, graphLinks, graphNodeById, transforms
 		
 	elif node.type.startswith('transform/'):
 		transNode = node
-		transSeq, transName = getTransformedSeq(seqIn, nameIn, transNode)
+		transSeq, transName, transCost = getTransformedSeq(seqIn, nameIn, transNode)
 		transTargets = getLinkedNodes(transNode, graphLinks, graphNodeById)
 		if len(transTargets) == 0: #Leaf, so output
 			
@@ -234,6 +268,7 @@ def processNodesRecur(seqIn, nameIn, node, graphLinks, graphNodeById, transforms
 				'entropy':transSeq.getEntropy(),		
 				'name':transName,
 			})	
+			if transCost > 0: transformsOut[-1]['cost'] = transCost
 		else: #Not a leaf, keep processing
 			for target in transTargets:
 				processNodesRecur(transSeq, transName, target, graphLinks, graphNodeById, transformsOut)
@@ -278,12 +313,13 @@ def calculate(e):
 				#Get all the linked nodes		
 				seqTargets = getLinkedNodes(seqNode, graphLinks, graphNodeById)
 				for targetNode in seqTargets:
-					if targetNode.type.startswith('encoder/'): #Treat direct Seq->Encoder differently
+					if targetNode.type.startswith('encoder/ppm') or targetNode.type.startswith('encoder/static'): #Allow certain Seq->Encoder to render cost
 						cost = getEncoderCost(baseSeq, targetNode)
 						seqsOut[-1]['cost'] = cost
 					else:
 						processNodesRecur(baseSeq, '', targetNode, graphLinks, graphNodeById, transformsOut)		
-								
+			
+					
 	except Exception as e:
 		window.alert(e)
 		return					
